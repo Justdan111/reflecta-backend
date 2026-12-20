@@ -52,3 +52,27 @@ func TestEnsureIndexesMakesEmailUnique(t *testing.T) {
 		t.Fatalf("second insert with same email: got %v, want duplicate key error", err)
 	}
 }
+
+func TestEnsureIndexesIndexesReflectionsByUserAndDate(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+
+	if err := EnsureIndexes(ctx, db); err != nil {
+		t.Fatalf("EnsureIndexes: %v", err)
+	}
+
+	cursor, err := db.Collection("reflections").Indexes().List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var indexes []bson.M
+	if err := cursor.All(ctx, &indexes); err != nil {
+		t.Fatal(err)
+	}
+	for _, idx := range indexes {
+		if keys, ok := idx["key"].(bson.M); ok && keys["user_id"] != nil && keys["created_at"] != nil {
+			return
+		}
+	}
+	t.Fatalf("no {user_id, created_at} index on reflections; got %v", indexes)
+}

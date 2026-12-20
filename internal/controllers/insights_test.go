@@ -54,7 +54,7 @@ type insightsJSON struct {
 }
 
 func TestWeekStartIsMonday(t *testing.T) {
-	got := weekStart(testNow)
+	got := weekStart(testNow, time.UTC)
 	want := time.Date(2025, 12, 15, 0, 0, 0, 0, time.UTC)
 	if !got.Equal(want) {
 		t.Fatalf("weekStart = %v, want %v", got, want)
@@ -63,7 +63,7 @@ func TestWeekStartIsMonday(t *testing.T) {
 
 func TestWeeklySummaryLeavesDaysWithoutEntriesEmpty(t *testing.T) {
 	// Monday (-2) and Wednesday (0) only
-	res := toJSON[weeklyJSON](t, buildWeeklySummary([]models.Reflection{at(-2, 4), at(0, 2)}, weekStart(testNow), 0))
+	res := toJSON[weeklyJSON](t, buildWeeklySummary([]models.Reflection{at(-2, 4), at(0, 2)}, weekStart(testNow, time.UTC), 0, time.UTC))
 
 	if len(res.WeeklyData) != 7 {
 		t.Fatalf("got %d days, want 7", len(res.WeeklyData))
@@ -80,7 +80,7 @@ func TestWeeklySummaryLeavesDaysWithoutEntriesEmpty(t *testing.T) {
 }
 
 func TestWeeklySummaryWithoutEntriesHasNoMoodLabels(t *testing.T) {
-	res := toJSON[weeklyJSON](t, buildWeeklySummary(nil, weekStart(testNow), 0))
+	res := toJSON[weeklyJSON](t, buildWeeklySummary(nil, weekStart(testNow, time.UTC), 0, time.UTC))
 	if res.AvgMood != "" || res.TopEmotion != "" {
 		t.Fatalf("with no entries got avgMood=%q topEmotion=%q, want both empty", res.AvgMood, res.TopEmotion)
 	}
@@ -89,7 +89,7 @@ func TestWeeklySummaryWithoutEntriesHasNoMoodLabels(t *testing.T) {
 func TestWeeklySummaryTopEmotionTieIsDeterministic(t *testing.T) {
 	refs := []models.Reflection{at(-2, 1), at(-1, 5)}
 	for i := 0; i < 20; i++ {
-		res := toJSON[weeklyJSON](t, buildWeeklySummary(refs, weekStart(testNow), 0))
+		res := toJSON[weeklyJSON](t, buildWeeklySummary(refs, weekStart(testNow, time.UTC), 0, time.UTC))
 		if res.TopEmotion != "Radiant" {
 			t.Fatalf("run %d: tie between Sad and Radiant gave %q, want the most recent (Radiant)", i, res.TopEmotion)
 		}
@@ -99,7 +99,7 @@ func TestWeeklySummaryTopEmotionTieIsDeterministic(t *testing.T) {
 func TestInsightsDistributionAveragesEachWeekdayAndLeavesGapsEmpty(t *testing.T) {
 	// Two Mondays (moods 2 and 4 → avg 3 → 60%) and one Friday (mood 5 → 100%)
 	refs := []models.Reflection{at(-2, 2), at(-9, 4), at(-12, 5)}
-	res := toJSON[insightsJSON](t, buildInsights(refs, testNow))
+	res := toJSON[insightsJSON](t, buildInsights(refs, testNow, time.UTC))
 
 	if len(res.MoodDistribution) != 7 {
 		t.Fatalf("got %d days, want 7", len(res.MoodDistribution))
@@ -118,7 +118,7 @@ func TestInsightsDistributionAveragesEachWeekdayAndLeavesGapsEmpty(t *testing.T)
 func TestInsightsMoodChangeComparesWithLastWeek(t *testing.T) {
 	// Last week averaged 2, this week averages 3
 	refs := []models.Reflection{at(-8, 2), at(-9, 2), at(-1, 3), at(0, 3)}
-	res := toJSON[insightsJSON](t, buildInsights(refs, testNow))
+	res := toJSON[insightsJSON](t, buildInsights(refs, testNow, time.UTC))
 
 	if res.MoodChange.Value != "+50%" {
 		t.Errorf("value = %q, want +50%%", res.MoodChange.Value)
@@ -129,7 +129,7 @@ func TestInsightsMoodChangeComparesWithLastWeek(t *testing.T) {
 }
 
 func TestInsightsMoodChangeNeedsBothWeeks(t *testing.T) {
-	res := toJSON[insightsJSON](t, buildInsights([]models.Reflection{at(0, 4)}, testNow))
+	res := toJSON[insightsJSON](t, buildInsights([]models.Reflection{at(0, 4)}, testNow, time.UTC))
 	if res.MoodChange.Value != "—" {
 		t.Errorf("with no entries last week, value = %q, want —", res.MoodChange.Value)
 	}
@@ -144,7 +144,7 @@ func TestInsightsNeverClaimDataTheAppDoesNotCollect(t *testing.T) {
 		{at(-8, 1), at(-1, 5)},
 	}
 	for i, refs := range inputs {
-		raw, _ := json.Marshal(buildInsights(refs, testNow))
+		raw, _ := json.Marshal(buildInsights(refs, testNow, time.UTC))
 		text := strings.ToLower(string(raw))
 		for _, word := range []string{"exercise", "activity", "physical"} {
 			if strings.Contains(text, word) {
@@ -155,8 +155,8 @@ func TestInsightsNeverClaimDataTheAppDoesNotCollect(t *testing.T) {
 }
 
 func TestInsightsPromptFollowsTheTrend(t *testing.T) {
-	down := toJSON[insightsJSON](t, buildInsights([]models.Reflection{at(-8, 5), at(0, 2)}, testNow))
-	up := toJSON[insightsJSON](t, buildInsights([]models.Reflection{at(-8, 2), at(0, 5)}, testNow))
+	down := toJSON[insightsJSON](t, buildInsights([]models.Reflection{at(-8, 5), at(0, 2)}, testNow, time.UTC))
+	up := toJSON[insightsJSON](t, buildInsights([]models.Reflection{at(-8, 2), at(0, 5)}, testNow, time.UTC))
 
 	if down.Prompt == "" || up.Prompt == "" || down.Prompt == up.Prompt {
 		t.Fatalf("prompts should differ by trend: down=%q up=%q", down.Prompt, up.Prompt)

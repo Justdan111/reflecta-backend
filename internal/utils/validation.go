@@ -2,8 +2,10 @@ package utils
 
 import (
 	"errors"
+	"fmt"
 	"net/mail"
 	"strings"
+	"unicode/utf8"
 )
 
 func ValidateMood(mood int) error {
@@ -34,6 +36,17 @@ func ValidatePassword(password string) error {
 	}
 	if len(password) > 72 {
 		return errors.New("Password must be 72 characters or less")
+	}
+	return nil
+}
+
+// MaxNoteLength is the longest note allowed, in characters.
+const MaxNoteLength = 500
+
+// ValidateNote counts characters rather than bytes, so emoji and accented letters aren't penalized.
+func ValidateNote(note string) error {
+	if utf8.RuneCountInString(note) > MaxNoteLength {
+		return fmt.Errorf("Note must be %d characters or less", MaxNoteLength)
 	}
 	return nil
 }

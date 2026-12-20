@@ -12,12 +12,12 @@ RUN go mod download || GOPROXY=direct go mod download
 # Copy source code
 COPY . .
 
-# Build binary
-RUN go build -o reflecta-api ./cmd/server
+# Static binary, so it runs on a minimal image with no C library
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o reflecta-api ./cmd/server
 
 
-# 2. Run stage (smaller image)
-FROM alpine:latest
+# 2. Run stage: minimal image (no shell or package manager), running as a non-root user
+FROM gcr.io/distroless/static-debian12:nonroot
 
 WORKDIR /app
 
@@ -25,4 +25,6 @@ COPY --from=builder /app/reflecta-api .
 
 EXPOSE 4000
 
-CMD ["./reflecta-api"]
+USER nonroot:nonroot
+
+ENTRYPOINT ["/app/reflecta-api"]
