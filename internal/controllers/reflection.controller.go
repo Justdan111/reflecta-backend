@@ -69,17 +69,20 @@ func CreateReflection(c *fiber.Ctx) error {
 	})
 }
 
-func WeeklySummary(c *fiber.Ctx) error {
-	userID := c.Locals("user_id").(string)
-	uid, _ := primitive.ObjectIDFromHex(userID)
-
-	// Get current week boundaries (Monday to Sunday)
-	now := time.Now()
+// weekStart returns Monday 00:00 of the week containing now.
+func weekStart(now time.Time) time.Time {
 	weekday := int(now.Weekday())
 	if weekday == 0 {
 		weekday = 7 // Sunday is 7
 	}
-	startOfWeek := now.AddDate(0, 0, -(weekday - 1)).Truncate(24 * time.Hour)
+	return now.AddDate(0, 0, -(weekday - 1)).Truncate(24 * time.Hour)
+}
+
+func WeeklySummary(c *fiber.Ctx) error {
+	userID := c.Locals("user_id").(string)
+	uid, _ := primitive.ObjectIDFromHex(userID)
+
+	startOfWeek := weekStart(time.Now())
 	endOfWeek := startOfWeek.AddDate(0, 0, 7)
 
 	collection := database.DB.Collection("reflections")
@@ -91,7 +94,6 @@ func WeeklySummary(c *fiber.Ctx) error {
 			"$lt":  endOfWeek,
 		},
 	})
-
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"message": "Failed to load weekly summary"})
 	}
@@ -101,98 +103,99 @@ func WeeklySummary(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"message": "Failed to load weekly summary"})
 	}
 
-	// Build weekly data by day
+	return c.JSON(buildWeeklySummary(reflections, startOfWeek, calculateStreak(uid)))
+}
+
+var moodLabels = map[int]string{1: "Sad", 2: "Pensive", 3: "Neutral", 4: "Calm", 5: "Radiant"}
+
+// dayIndex maps a time to 0 (Monday) … 6 (Sunday).
+func dayIndex(t time.Time) int {
+	i := int(t.Weekday()) - 1
+	if i < 0 {
+		i = 6
+	}
+	return i
+}
+
+func average(moods []int) float64 {
+	sum := 0
+	for _, m := range moods {
+		sum += m
+	}
+	return float64(sum) / float64(len(moods))
+}
+
+func buildWeeklySummary(reflections []models.Reflection, startOfWeek time.Time, streak int) fiber.Map {
 	days := []string{"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"}
-	weeklyData := make([]fiber.Map, 7)
-	dayMoods := make(map[int][]int) // day index -> list of moods
-
-	for i := 0; i < 7; i++ {
-		dayMoods[i] = []int{}
-	}
-
+	var dayMoods [7][]int
 	for _, r := range reflections {
-		dayIndex := int(r.CreatedAt.Weekday()) - 1
-		if dayIndex < 0 {
-			dayIndex = 6 // Sunday
-		}
-		dayMoods[dayIndex] = append(dayMoods[dayIndex], r.Mood)
+		i := dayIndex(r.CreatedAt)
+		dayMoods[i] = append(dayMoods[i], r.Mood)
 	}
 
-	totalMood := 0.0
-	moodCount := 0
-	moodFrequency := make(map[int]int)
-
-	for i := 0; i < 7; i++ {
-		avgMood := 0.0
+	weeklyData := make([]fiber.Map, 7)
+	total, daysWithEntries := 0.0, 0
+	for i := range days {
+		// Days without entries are sent as null so the app can show a gap rather than a fake value
+		var mood any
 		if len(dayMoods[i]) > 0 {
-			sum := 0
-			for _, m := range dayMoods[i] {
-				sum += m
-				moodFrequency[m]++
-			}
-			avgMood = math.Round(float64(sum)/float64(len(dayMoods[i]))*10) / 10
-			totalMood += avgMood
-			moodCount++
+			avg := math.Round(average(dayMoods[i])*10) / 10
+			mood = avg
+			total += avg
+			daysWithEntries++
 		}
-		weeklyData[i] = fiber.Map{
-			"day":  days[i],
-			"mood": avgMood,
-		}
+		weeklyData[i] = fiber.Map{"day": days[i], "mood": mood}
 	}
 
-	// Calculate average mood label
-	avgMoodLabel := "Neutral"
-	if moodCount > 0 {
-		avg := totalMood / float64(moodCount)
-		if avg >= 4 {
+	avgMoodLabel := ""
+	if daysWithEntries > 0 {
+		avg := total / float64(daysWithEntries)
+		switch {
+		case avg >= 4:
 			avgMoodLabel = "Positive"
-		} else if avg >= 3 {
+		case avg >= 3:
 			avgMoodLabel = "Neutral"
-		} else {
+		default:
 			avgMoodLabel = "Low"
 		}
 	}
 
-	// Determine top emotion based on most frequent mood
-	topEmotion := "Neutral"
-	maxFreq := 0
-	for mood, freq := range moodFrequency {
-		if freq > maxFreq {
-			maxFreq = freq
-			switch mood {
-			case 1:
-				topEmotion = "Sad"
-			case 2:
-				topEmotion = "Pensive"
-			case 3:
-				topEmotion = "Neutral"
-			case 4:
-				topEmotion = "Calm"
-			case 5:
-				topEmotion = "Radiant"
-			}
-		}
-	}
-
-	// Calculate streak
-	streak := calculateStreak(uid)
-
-	// Format date range
 	endDate := startOfWeek.AddDate(0, 0, 6)
 	dateRange := fmt.Sprintf("%s — %s", startOfWeek.Format("Jan 2"), endDate.Format("Jan 2"))
 
-	// Generate insight
-	insight := generateWeeklyInsight(reflections, avgMoodLabel)
-
-	return c.JSON(fiber.Map{
+	return fiber.Map{
 		"weeklyData":  weeklyData,
 		"dateRange":   dateRange,
 		"avgMood":     avgMoodLabel,
-		"topEmotion":  topEmotion,
+		"topEmotion":  topEmotion(reflections),
 		"reflections": fmt.Sprintf("%d Posts", len(reflections)),
 		"streak":      fmt.Sprintf("%d Days", streak),
-		"insight":     insight,
-	})
+		"insight":     generateWeeklyInsight(reflections, avgMoodLabel),
+	}
+}
+
+// topEmotion returns the label of the most frequent mood; ties go to the most recently logged one.
+// It returns "" when there are no reflections.
+func topEmotion(reflections []models.Reflection) string {
+	freq := map[int]int{}
+	last := map[int]time.Time{}
+	for _, r := range reflections {
+		freq[r.Mood]++
+		if r.CreatedAt.After(last[r.Mood]) {
+			last[r.Mood] = r.CreatedAt
+		}
+	}
+
+	best := 0
+	for mood := 1; mood <= 5; mood++ {
+		if freq[mood] == 0 {
+			continue
+		}
+		if best == 0 || freq[mood] > freq[best] || (freq[mood] == freq[best] && last[mood].After(last[best])) {
+			best = mood
+		}
+	}
+	return moodLabels[best]
 }
 
 func calculateStreak(userID primitive.ObjectID) int {
@@ -244,7 +247,7 @@ func generateWeeklyInsight(reflections []models.Reflection, avgMood string) stri
 	}
 
 	switch avgMood {
-case "Positive":
+	case "Positive":
 		return "You had a great week! Your reflections show a positive emotional trend. Keep up the good habits that contribute to your wellbeing."
 	case "Neutral":
 		return "Your week was balanced. Notice what activities or thoughts bring you closer to feeling calm and content."
@@ -256,23 +259,14 @@ func PersonalInsights(c *fiber.Ctx) error {
 	userID := c.Locals("user_id").(string)
 	uid, _ := primitive.ObjectIDFromHex(userID)
 
-	// Get reflections from the past week
-	now := time.Now()
-	weekday := int(now.Weekday())
-	if weekday == 0 {
-		weekday = 7
-	}
-	startOfWeek := now.AddDate(0, 0, -(weekday - 1)).Truncate(24 * time.Hour)
-
 	collection := database.DB.Collection("reflections")
 
 	cursor, err := collection.Find(context.Background(), bson.M{
 		"user_id": uid,
 		"created_at": bson.M{
-			"$gte": startOfWeek,
+			"$gte": weekStart(time.Now()).AddDate(0, 0, -7*(insightsWindowWeeks-1)),
 		},
 	})
-
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"message": "Failed to load insights"})
 	}
@@ -282,111 +276,121 @@ func PersonalInsights(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"message": "Failed to load insights"})
 	}
 
-	// Build mood distribution by day of week
-	days := []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
-	dayMoods := make(map[int][]int)
-	for i := 0; i < 7; i++ {
-		dayMoods[i] = []int{}
-	}
-
-	for _, r := range reflections {
-		dayIndex := int(r.CreatedAt.Weekday()) - 1
-		if dayIndex < 0 {
-			dayIndex = 6
-		}
-		dayMoods[dayIndex] = append(dayMoods[dayIndex], r.Mood)
-	}
-
-	// Convert to percentage values (mood 1-5 -> 0-100)
-	moodDistribution := make([]fiber.Map, 7)
-	lowDays := 0
-	highDays := 0
-
-	for i := 0; i < 7; i++ {
-		value := 50 // default neutral
-		color := "#6D5D8B"
-
-		if len(dayMoods[i]) > 0 {
-			sum := 0
-			for _, m := range dayMoods[i] {
-				sum += m
-			}
-			avgMood := float64(sum) / float64(len(dayMoods[i]))
-			value = int((avgMood / 5.0) * 100)
-
-			if avgMood <= 2.5 {
-				color = "#C9A24D" // golden/amber for lower moods
-				lowDays++
-			} else if avgMood >= 4 {
-				highDays++
-			}
-		}
-
-		moodDistribution[i] = fiber.Map{
-			"day":   days[i],
-			"value": value,
-			"color": color,
-		}
-	}
-
-	// Generate mood uplift insight
-	moodUplift := generateMoodUplift(reflections, highDays, lowDays)
-
-	// Generate AI insight question
-	aiInsight := generateAIInsight(reflections)
-
-	return c.JSON(fiber.Map{
-		"moodDistribution": moodDistribution,
-		"moodUplift":       moodUplift,
-		"aiInsight":        aiInsight,
-	})
+	return c.JSON(buildInsights(reflections, time.Now()))
 }
 
-func generateMoodUplift(reflections []models.Reflection, highDays, lowDays int) fiber.Map {
-	if len(reflections) == 0 {
-		return fiber.Map{
-			"value":       "0%",
-			"title":       "Start tracking to see insights",
-			"description": "Log a few reflections to unlock personalized mood insights and patterns.",
+// insightsWindowWeeks is how far back the weekday pattern looks: this week plus the 7 before it.
+const insightsWindowWeeks = 8
+
+func buildInsights(reflections []models.Reflection, now time.Time) fiber.Map {
+	thisWeek := weekStart(now)
+	lastWeek := thisWeek.AddDate(0, 0, -7)
+
+	var dayMoods [7][]int
+	var thisWeekMoods, lastWeekMoods []int
+	for _, r := range reflections {
+		i := dayIndex(r.CreatedAt)
+		dayMoods[i] = append(dayMoods[i], r.Mood)
+
+		switch {
+		case !r.CreatedAt.Before(thisWeek):
+			thisWeekMoods = append(thisWeekMoods, r.Mood)
+		case !r.CreatedAt.Before(lastWeek):
+			lastWeekMoods = append(lastWeekMoods, r.Mood)
 		}
 	}
 
-	if highDays > lowDays && highDays >= 2 {
-		return fiber.Map{
-			"value":       fmt.Sprintf("+%d%%", highDays*12),
-			"title":       "Positive trend detected",
-			"description": "Your mood has been consistently higher on days with more activity. Keep building on these positive patterns.",
+	// Average mood per weekday as a percentage (mood 5 = 100). Days without entries are null.
+	days := []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	moodDistribution := make([]fiber.Map, 7)
+	for i := range days {
+		var value any
+		color := "#6D5D8B"
+		if len(dayMoods[i]) > 0 {
+			avg := average(dayMoods[i])
+			value = int(math.Round(avg / 5 * 100))
+			if avg <= 2.5 {
+				color = "#C9A24D" // golden/amber for lower moods
+			}
 		}
-	}
-
-	if lowDays >= 3 {
-		return fiber.Map{
-			"value":       fmt.Sprintf("%d days", lowDays),
-			"title":       "Time for self-care",
-			"description": "You've had several challenging days. Consider activities that usually lift your mood.",
-		}
+		moodDistribution[i] = fiber.Map{"day": days[i], "value": value, "color": color}
 	}
 
 	return fiber.Map{
-		"value":       "+24%",
-		"title":       "Exercise correlates with higher mood",
-		"description": "On days you logged physical activity, your baseline mood was significantly higher than inactive days.",
+		"moodDistribution": moodDistribution,
+		"moodChange":       buildMoodChange(thisWeekMoods, lastWeekMoods, len(reflections)),
+		"prompt":           buildPrompt(thisWeekMoods, lastWeekMoods, len(reflections)),
 	}
 }
 
-func generateAIInsight(reflections []models.Reflection) string {
-	if len(reflections) == 0 {
+// weekChange returns the percentage change in average mood from last week to this week.
+// ok is false when either week has no entries.
+func weekChange(thisWeek, lastWeek []int) (pct int, ok bool) {
+	if len(thisWeek) == 0 || len(lastWeek) == 0 {
+		return 0, false
+	}
+	thisAvg, lastAvg := average(thisWeek), average(lastWeek)
+	return int(math.Round((thisAvg - lastAvg) / lastAvg * 100)), true
+}
+
+func buildMoodChange(thisWeek, lastWeek []int, total int) fiber.Map {
+	pct, ok := weekChange(thisWeek, lastWeek)
+	if !ok {
+		description := "Check in this week and last week to see how your average mood compares."
+		if total == 0 {
+			description = "Log a few reflections to see how your mood changes from week to week."
+		}
+		return fiber.Map{"value": "—", "title": "Not enough data yet", "description": description}
+	}
+
+	thisAvg, lastAvg := average(thisWeek), average(lastWeek)
+	value := fmt.Sprintf("%+d%%", pct)
+	switch {
+	case pct >= 5:
+		return fiber.Map{
+			"value":       value,
+			"title":       "Your mood is up on last week",
+			"description": fmt.Sprintf("Your average mood this week is %.1f out of 5, up from %.1f last week.", thisAvg, lastAvg),
+		}
+	case pct <= -5:
+		return fiber.Map{
+			"value":       value,
+			"title":       "Your mood is lower than last week",
+			"description": fmt.Sprintf("Your average mood this week is %.1f out of 5, down from %.1f last week.", thisAvg, lastAvg),
+		}
+	default:
+		return fiber.Map{
+			"value":       value,
+			"title":       "Your mood is steady",
+			"description": fmt.Sprintf("Your average mood this week is %.1f out of 5, about the same as last week (%.1f).", thisAvg, lastAvg),
+		}
+	}
+}
+
+// buildPrompt picks a reflection question that fits the user's recent mood.
+func buildPrompt(thisWeek, lastWeek []int, total int) string {
+	if total == 0 {
 		return "What would help you feel more balanced today?"
 	}
 
-	insights := []string{
-		"Do these patterns resonate with you today?",
-		"What small change could improve your mood this week?",
-		"Have you noticed what triggers your best days?",
-		"What patterns do you see in your reflections?",
-		"How can you build on your positive moments?",
+	if pct, ok := weekChange(thisWeek, lastWeek); ok {
+		switch {
+		case pct >= 5:
+			return "What helped you feel better this week?"
+		case pct <= -5:
+			return "What's been weighing on you this week, and what might help?"
+		default:
+			return "What's one thing that kept you steady this week?"
+		}
 	}
 
-	// Use reflection count to vary the insight
-	return insights[len(reflections)%len(insights)]
+	if len(thisWeek) > 0 {
+		switch avg := average(thisWeek); {
+		case avg >= 4:
+			return "What's been going well for you lately?"
+		case avg <= 2.5:
+			return "What's been hard lately, and what has helped, even a little?"
+		}
+	}
+	return "What's one thing that shaped your mood today?"
 }
