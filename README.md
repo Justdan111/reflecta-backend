@@ -8,7 +8,7 @@ Built with **Go**, **Fiber**, and **MongoDB**.
 
 | Component | Technology |
 |-----------|------------|
-| Language | Go 1.25 |
+| Language | Go 1.27 |
 | Web framework | [Fiber v2](https://gofiber.io/) |
 | Database | MongoDB (official Go driver) |
 | Auth | JWT (`golang-jwt/jwt/v5`) + bcrypt password hashing |
@@ -47,7 +47,7 @@ Built with **Go**, **Fiber**, and **MongoDB**.
 
 ### Prerequisites
 
-- Go 1.25+
+- Go 1.26+ (go.mod pins the go1.27.5 toolchain; `go` downloads it automatically)
 - MongoDB (local instance, or use Docker Compose below)
 
 ### Configuration
