@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"time"
 
@@ -32,14 +33,30 @@ func ConnectMongo() {
 
 	DB = client.Database("reflecta")
 
-	// Revoked tokens are removed automatically once they would have expired anyway
-	_, err = DB.Collection("revoked_tokens").Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys:    bson.M{"expires_at": 1},
-		Options: options.Index().SetExpireAfterSeconds(0),
-	})
-	if err != nil {
-		log.Fatal("❌ Could not create revoked_tokens index:", err)
+	if err := EnsureIndexes(ctx, DB); err != nil {
+		log.Fatal("❌ Could not create indexes:", err)
 	}
 
 	log.Println("✅ Successfully connected and pinged MongoDB")
+}
+
+// EnsureIndexes creates the indexes the app relies on. It is safe to run on every start.
+func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
+	// One account per email; Register normalizes emails to lower case before saving
+	if _, err := db.Collection("users").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "email", Value: 1}},
+		Options: options.Index().SetUnique(true),
+	}); err != nil {
+		return fmt.Errorf("users.email: %w", err)
+	}
+
+	// Revoked tokens are removed automatically once they would have expired anyway
+	if _, err := db.Collection("revoked_tokens").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.M{"expires_at": 1},
+		Options: options.Index().SetExpireAfterSeconds(0),
+	}); err != nil {
+		return fmt.Errorf("revoked_tokens.expires_at: %w", err)
+	}
+
+	return nil
 }
