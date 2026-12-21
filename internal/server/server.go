@@ -14,7 +14,8 @@ import (
 	"reflecta/internal/routes"
 )
 
-// authRateLimit is how many login or signup attempts one IP may make per minute.
+// authRateLimit is how many password-checking requests (login, signup, account
+// deletion) one IP may make per minute, per endpoint.
 const authRateLimit = 10
 
 func New() *fiber.App {
@@ -29,18 +30,22 @@ func New() *fiber.App {
 	app.Use(logger.New())
 	app.Use(limiter.New(limiter.Config{Max: 100, Expiration: time.Minute}))
 
-	// Slow down password guessing on the auth endpoints
-	authLimiter := func() fiber.Handler {
+	// Slow down password guessing on every endpoint that checks a password.
+	// skip, when given, exempts requests that don't check one.
+	authLimiter := func(skip func(*fiber.Ctx) bool) fiber.Handler {
 		return limiter.New(limiter.Config{
 			Max:        authRateLimit,
 			Expiration: time.Minute,
+			Next:       skip,
 			LimitReached: func(c *fiber.Ctx) error {
 				return c.Status(429).JSON(fiber.Map{"message": "Too many attempts. Please wait a minute and try again."})
 			},
 		})
 	}
-	app.Use("/api/auth/login", authLimiter())
-	app.Use("/api/auth/register", authLimiter())
+	app.Use("/api/auth/login", authLimiter(nil))
+	app.Use("/api/auth/register", authLimiter(nil))
+	// Account deletion re-checks the password; reading the profile does not.
+	app.Use("/api/user/me", authLimiter(func(c *fiber.Ctx) bool { return c.Method() != fiber.MethodDelete }))
 
 	app.Get("/health", health)
 

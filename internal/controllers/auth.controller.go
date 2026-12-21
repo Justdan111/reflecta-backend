@@ -162,23 +162,13 @@ func GetProfile(c *fiber.Ctx) error {
 }
 
 func Logout(c *fiber.Ctx) error {
-	tokenString := c.Locals("token").(string)
-	claims := c.Locals("claims").(jwt.MapClaims)
-
-	// Keep the revocation until the token would have expired on its own
-	expiresAt := time.Now().Add(48 * time.Hour)
-	if exp, err := claims.GetExpirationTime(); err == nil && exp != nil {
-		expiresAt = exp.Time
-	}
+	tokenString, _ := c.Locals("token").(string)
+	claims, _ := c.Locals("claims").(jwt.MapClaims)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	_, err := database.DB.Collection("revoked_tokens").InsertOne(ctx, bson.M{
-		"token_hash": utils.HashToken(tokenString),
-		"expires_at": expiresAt,
-	})
-	if err != nil {
+	if err := revokeToken(ctx, tokenString, claims); err != nil {
 		return c.Status(500).JSON(fiber.Map{"message": "Logout failed"})
 	}
 
