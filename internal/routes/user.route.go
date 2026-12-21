@@ -2,6 +2,8 @@ package routes
 
 import (
 	"github.com/gofiber/fiber/v2"
+
+	"reflecta/internal/controllers"
 	"reflecta/internal/middleware"
 )
 
@@ -12,4 +14,5 @@ func UserRoutes(app *fiber.App) {
 		userID := c.Locals("user_id")
 		return c.JSON(fiber.Map{"user_id": userID})
 	})
+	api.Delete("/me", middleware.AuthMiddleware, controllers.DeleteAccount)
 }

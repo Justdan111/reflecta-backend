@@ -38,3 +38,30 @@ func TestLoginIsRateLimitedPerIP(t *testing.T) {
 		t.Fatalf("request %d to /api/auth/login: got %d, want 429", authRateLimit+1, last)
 	}
 }
+
+// statusAfter sends n identical requests and returns the last status code.
+func statusAfter(t *testing.T, app *fiber.App, n int, method, path string) int {
+	t.Helper()
+	last := 0
+	for i := 0; i < n; i++ {
+		resp, err := app.Test(httptest.NewRequest(method, path, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = resp.StatusCode
+	}
+	return last
+}
+
+// Account deletion re-checks the password, so it must not be a faster way to guess it than login.
+func TestDeleteAccountIsRateLimitedPerIP(t *testing.T) {
+	if got := statusAfter(t, New(), authRateLimit+1, "DELETE", "/api/user/me"); got != 429 {
+		t.Fatalf("request %d to DELETE /api/user/me: got %d, want 429", authRateLimit+1, got)
+	}
+}
+
+func TestReadingProfileIsNotAuthRateLimited(t *testing.T) {
+	if got := statusAfter(t, New(), authRateLimit+1, "GET", "/api/user/me"); got == 429 {
+		t.Fatalf("GET /api/user/me was throttled by the auth limiter")
+	}
+}

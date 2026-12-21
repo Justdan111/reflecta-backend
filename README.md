@@ -104,8 +104,15 @@ Base URL: `http://localhost:4000/api`
 | POST | `/api/auth/register` | No | Create an account, returns JWT + user |
 | POST | `/api/auth/login` | No | Log in, returns JWT + user |
 | GET | `/api/auth/profile` | Yes | Get the current user's profile |
+| POST | `/api/auth/logout` | Yes | Revoke the current token |
 | GET | `/api/user/me` | Yes | Get the current user's ID from the token |
+| DELETE | `/api/user/me` | Yes | Delete the account and all its reflections (body: `{"password"}`) |
 | POST | `/api/reflections` | Yes | Create a reflection entry |
+| GET | `/api/reflections` | Yes | List reflections, newest first (`?limit=` 1–100, `?cursor=`) |
+| PUT | `/api/reflections/:id` | Yes | Edit a reflection's mood and note |
+| DELETE | `/api/reflections/:id` | Yes | Delete one reflection |
+| DELETE | `/api/reflections` | Yes | Delete all of the user's reflections |
+| GET | `/api/reflections/export` | Yes | Download everything stored for the user as JSON |
 | GET | `/api/reflections/weekly` | Yes | Weekly mood summary |
 | GET | `/api/reflections/insights` | Yes | Mood distribution and insights |
 
@@ -145,6 +152,20 @@ POST /api/reflections
 
 - `mood` — integer 1–5 (1 Sad, 2 Pensive, 3 Neutral, 4 Calm, 5 Radiant)
 - `note` — string, max 500 characters
+
+### History
+
+`GET /api/reflections?limit=20` returns a page of reflections, newest first:
+
+```json
+{ "items": [{ "id": "...", "mood": 4, "note": "...", "createdAt": "2026-12-21T09:30:00Z" }], "nextCursor": "..." }
+```
+
+Pass `nextCursor` back as `?cursor=` for the next page. It is empty on the last page. Editing, deleting or exporting only ever touches the caller's own reflections, and another user's ID returns 404.
+
+### Delete account
+
+`DELETE /api/user/me` with `{"password": "..."}` permanently deletes the user and all of their reflections, then revokes the token that made the request. A missing or wrong password returns 403.
 
 ### Weekly Summary
 
