@@ -1,40 +1,51 @@
 package main
 
 import (
+	"context"
 	"log"
-	"reflecta/internal/config"
-	"reflecta/internal/database"
-	"reflecta/internal/routes"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/limiter"
-	"github.com/gofiber/fiber/v2/middleware/logger"
+	"reflecta/internal/config"
+	"reflecta/internal/database"
+	"reflecta/internal/server"
 )
 
 func main() {
-	// load environment variables
 	config.LoadEnv()
 
-	// connect to mongoDB
+	// Refuse to start with a missing or weak secret: tokens signed with it would be forgeable
+	if err := config.ValidateJWTSecret(config.GetEnv("JWT_SECRET")); err != nil {
+		log.Fatal("❌ ", err)
+	}
+
 	database.ConnectMongo()
 
-	app := fiber.New()
+	app := server.New()
 
-	// rate limiter
-	app.Use(limiter.New(limiter.Config{
-	Max:        100,
-	Expiration: time.Minute,
-}))
+	go func() {
+		addr := ":" + config.Port()
+		log.Println("Server listening on", addr)
+		if err := app.Listen(addr); err != nil {
+			log.Fatal("❌ Server stopped: ", err)
+		}
+	}()
 
-	// logger
-app.Use(logger.New())
+	// Finish in-flight requests before exiting on Ctrl+C or `docker stop`
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	<-quit
 
-	// setup routes
-	routes.AuthRoutes(app)
-	routes.UserRoutes(app)
-	routes.ReflectionRoutes(app)
+	log.Println("Shutting down…")
+	if err := app.ShutdownWithTimeout(10 * time.Second); err != nil {
+		log.Println("⚠️ Shutdown:", err)
+	}
 
-	log.Println("Server running on http://localhost:4000")
-	app.Listen(":4000")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := database.DB.Client().Disconnect(ctx); err != nil {
+		log.Println("⚠️ MongoDB disconnect:", err)
+	}
 }

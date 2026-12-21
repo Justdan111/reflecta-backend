@@ -8,7 +8,7 @@ Built with **Go**, **Fiber**, and **MongoDB**.
 
 | Component | Technology |
 |-----------|------------|
-| Language | Go 1.25 |
+| Language | Go 1.27 |
 | Web framework | [Fiber v2](https://gofiber.io/) |
 | Database | MongoDB (official Go driver) |
 | Auth | JWT (`golang-jwt/jwt/v5`) + bcrypt password hashing |
@@ -47,7 +47,7 @@ Built with **Go**, **Fiber**, and **MongoDB**.
 
 ### Prerequisites
 
-- Go 1.25+
+- Go 1.26+ (go.mod pins the go1.27.5 toolchain; `go` downloads it automatically)
 - MongoDB (local instance, or use Docker Compose below)
 
 ### Configuration
@@ -56,9 +56,13 @@ Copy `.env.example` to `.env` and fill in your values:
 
 ```env
 PORT=4000
+JWT_SECRET=            # at least 32 characters: openssl rand -hex 32
 MONGO_URI=mongodb://localhost:27017
-JWT_SECRET=your-secret-key
+MONGO_ROOT_USERNAME=reflecta
+MONGO_ROOT_PASSWORD=   # letters and numbers only: openssl rand -hex 24
 ```
+
+The server refuses to start if `JWT_SECRET` is missing or shorter than 32 characters.
 
 ### Run locally
 
@@ -75,7 +79,21 @@ The server starts on `http://localhost:4000`.
 docker-compose up --build
 ```
 
-This starts the API on port `4000` and a MongoDB 7 container on port `27017` with a persistent volume.
+This starts the API on port `4000` and a MongoDB 7 container with a persistent volume. MongoDB requires the `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` from `.env` and is only reachable from this machine (`127.0.0.1:27017`). The root user is created only when the volume is empty, so if you already have a volume from an older setup, recreate it with `docker compose down -v` (this deletes its data).
+
+Health check: `GET /health` returns `{"status":"ok"}` when the API can reach MongoDB.
+
+### Timezones
+
+Send the user's IANA timezone in an `X-Timezone` header (e.g. `Africa/Lagos`) so weeks, weekdays and streaks follow their local midnight. Without it, the server uses UTC.
+
+### Tests
+
+```bash
+go test ./...
+```
+
+Database tests use a throwaway database on `TEST_MONGO_URI` (default `mongodb://localhost:27017`) and are skipped if it isn't reachable. With the Compose setup, use `TEST_MONGO_URI="mongodb://USER:PASS@localhost:27017/?authSource=admin"`.
 
 ## API Reference
 

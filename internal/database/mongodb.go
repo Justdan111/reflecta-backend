@@ -50,6 +50,13 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
 		return fmt.Errorf("users.email: %w", err)
 	}
 
+	// Weekly summaries, insights and streaks all look up a user's entries by date
+	if _, err := db.Collection("reflections").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "user_id", Value: 1}, {Key: "created_at", Value: -1}},
+	}); err != nil {
+		return fmt.Errorf("reflections.user_id_created_at: %w", err)
+	}
+
 	// Revoked tokens are removed automatically once they would have expired anyway
 	if _, err := db.Collection("revoked_tokens").Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.M{"expires_at": 1},

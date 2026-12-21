@@ -14,23 +14,35 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
+func sessionExpired(c *fiber.Ctx) error {
+	return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
+}
+
 func AuthMiddleware(c *fiber.Ctx) error {
 	authHeader := c.Get("Authorization")
-
-	if authHeader == "" {
+	if !strings.HasPrefix(authHeader, "Bearer ") {
 		return c.Status(401).JSON(fiber.Map{"message": "Missing token"})
 	}
+	tokenString := strings.TrimPrefix(authHeader, "Bearer ")
 
-	tokenString := strings.Replace(authHeader, "Bearer ", "", 1)
-
-	secret := config.GetEnv("JWT_SECRET")
-
-	token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
-		return []byte(secret), nil
-	})
-
+	secret := []byte(config.GetEnv("JWT_SECRET"))
+	token, err := jwt.Parse(tokenString,
+		func(t *jwt.Token) (interface{}, error) { return secret, nil },
+		// Only accept the method we sign with, and require an expiry
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithExpirationRequired(),
+	)
 	if err != nil || !token.Valid {
-		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
+		return sessionExpired(c)
+	}
+
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		return sessionExpired(c)
+	}
+	userID, ok := claims["user_id"].(string)
+	if !ok || userID == "" {
+		return sessionExpired(c)
 	}
 
 	// Reject tokens that were revoked by logout
@@ -42,11 +54,10 @@ func AuthMiddleware(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"message": "Could not verify session"})
 	}
 	if count > 0 {
-		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
+		return sessionExpired(c)
 	}
 
-	claims := token.Claims.(jwt.MapClaims)
-	c.Locals("user_id", claims["user_id"])
+	c.Locals("user_id", userID)
 	c.Locals("token", tokenString)
 	c.Locals("claims", claims)
 

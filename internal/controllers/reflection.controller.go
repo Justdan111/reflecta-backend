@@ -17,10 +17,11 @@ import (
 )
 
 func CreateReflection(c *fiber.Ctx) error {
-	utils.ReflectionMutex.Lock()
-	defer utils.ReflectionMutex.Unlock()
-
 	userID := c.Locals("user_id").(string)
+	uid, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
+	}
 
 	var body struct {
 		Mood int    `json:"mood"`
@@ -36,12 +37,10 @@ func CreateReflection(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"message": err.Error()})
 	}
 
-	// Validate note length (max 500 chars)
-	if len(body.Note) > 500 {
-		return c.Status(400).JSON(fiber.Map{"message": "Note must be 500 characters or less"})
+	if err := utils.ValidateNote(body.Note); err != nil {
+		return c.Status(400).JSON(fiber.Map{"message": err.Error()})
 	}
 
-	uid, _ := primitive.ObjectIDFromHex(userID)
 	now := time.Now()
 
 	collection := database.DB.Collection("reflections")
@@ -55,8 +54,10 @@ func CreateReflection(c *fiber.Ctx) error {
 		CreatedAt: now,
 	}
 
-	_, err := collection.InsertOne(context.Background(), reflection)
-	if err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if _, err := collection.InsertOne(ctx, reflection); err != nil {
 		return c.Status(500).JSON(fiber.Map{"message": "Failed to save reflection"})
 	}
 
@@ -69,25 +70,23 @@ func CreateReflection(c *fiber.Ctx) error {
 	})
 }
 
-// weekStart returns Monday 00:00 of the week containing now.
-func weekStart(now time.Time) time.Time {
-	weekday := int(now.Weekday())
-	if weekday == 0 {
-		weekday = 7 // Sunday is 7
-	}
-	return now.AddDate(0, 0, -(weekday - 1)).Truncate(24 * time.Hour)
-}
-
 func WeeklySummary(c *fiber.Ctx) error {
-	userID := c.Locals("user_id").(string)
-	uid, _ := primitive.ObjectIDFromHex(userID)
+	uid, err := primitive.ObjectIDFromHex(c.Locals("user_id").(string))
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
+	}
 
-	startOfWeek := weekStart(time.Now())
+	loc := requestLocation(c)
+	now := time.Now()
+	startOfWeek := weekStart(now, loc)
 	endOfWeek := startOfWeek.AddDate(0, 0, 7)
 
 	collection := database.DB.Collection("reflections")
 
-	cursor, err := collection.Find(context.Background(), bson.M{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	cursor, err := collection.Find(ctx, bson.M{
 		"user_id": uid,
 		"created_at": bson.M{
 			"$gte": startOfWeek,
@@ -99,11 +98,16 @@ func WeeklySummary(c *fiber.Ctx) error {
 	}
 
 	var reflections []models.Reflection
-	if err := cursor.All(context.Background(), &reflections); err != nil {
+	if err := cursor.All(ctx, &reflections); err != nil {
 		return c.Status(500).JSON(fiber.Map{"message": "Failed to load weekly summary"})
 	}
 
-	return c.JSON(buildWeeklySummary(reflections, startOfWeek, calculateStreak(uid)))
+	streak, err := calculateStreak(ctx, uid, now, loc)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"message": "Failed to load weekly summary"})
+	}
+
+	return c.JSON(buildWeeklySummary(reflections, startOfWeek, streak, loc))
 }
 
 var moodLabels = map[int]string{1: "Sad", 2: "Pensive", 3: "Neutral", 4: "Calm", 5: "Radiant"}
@@ -125,11 +129,11 @@ func average(moods []int) float64 {
 	return float64(sum) / float64(len(moods))
 }
 
-func buildWeeklySummary(reflections []models.Reflection, startOfWeek time.Time, streak int) fiber.Map {
+func buildWeeklySummary(reflections []models.Reflection, startOfWeek time.Time, streak int, loc *time.Location) fiber.Map {
 	days := []string{"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"}
 	var dayMoods [7][]int
 	for _, r := range reflections {
-		i := dayIndex(r.CreatedAt)
+		i := dayIndex(r.CreatedAt.In(loc))
 		dayMoods[i] = append(dayMoods[i], r.Mood)
 	}
 
@@ -198,47 +202,31 @@ func topEmotion(reflections []models.Reflection) string {
 	return moodLabels[best]
 }
 
-func calculateStreak(userID primitive.ObjectID) int {
-	collection := database.DB.Collection("reflections")
-
-	// Get reflections sorted by date descending
-	opts := options.Find().SetSort(bson.D{{Key: "created_at", Value: -1}})
-	cursor, err := collection.Find(context.Background(), bson.M{"user_id": userID}, opts)
+// calculateStreak loads entry dates from the last year and counts the current streak in loc.
+func calculateStreak(ctx context.Context, userID primitive.ObjectID, now time.Time, loc *time.Location) (int, error) {
+	opts := options.Find().
+		SetSort(bson.D{{Key: "created_at", Value: -1}}).
+		SetProjection(bson.M{"created_at": 1})
+	cursor, err := database.DB.Collection("reflections").Find(ctx, bson.M{
+		"user_id":    userID,
+		"created_at": bson.M{"$gte": now.AddDate(0, 0, -368)},
+	}, opts)
 	if err != nil {
-		return 0
+		return 0, err
 	}
 
-	var reflections []models.Reflection
-	if err := cursor.All(context.Background(), &reflections); err != nil {
-		return 0
+	var rows []struct {
+		CreatedAt time.Time `bson:"created_at"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return 0, err
 	}
 
-	if len(reflections) == 0 {
-		return 0
+	times := make([]time.Time, len(rows))
+	for i, r := range rows {
+		times[i] = r.CreatedAt
 	}
-
-	streak := 0
-	today := time.Now().Truncate(24 * time.Hour)
-	expectedDate := today
-
-	// Create a map of dates with reflections
-	dateMap := make(map[string]bool)
-	for _, r := range reflections {
-		dateStr := r.CreatedAt.Truncate(24 * time.Hour).Format("2006-01-02")
-		dateMap[dateStr] = true
-	}
-
-	// Count consecutive days backwards from today
-	for i := 0; i < 365; i++ {
-		checkDate := expectedDate.AddDate(0, 0, -i).Format("2006-01-02")
-		if dateMap[checkDate] {
-			streak++
-		} else if i > 0 {
-			break
-		}
-	}
-
-	return streak
+	return streakFrom(times, now, loc), nil
 }
 
 func generateWeeklyInsight(reflections []models.Reflection, avgMood string) string {
@@ -256,15 +244,21 @@ func generateWeeklyInsight(reflections []models.Reflection, avgMood string) stri
 }
 
 func PersonalInsights(c *fiber.Ctx) error {
-	userID := c.Locals("user_id").(string)
-	uid, _ := primitive.ObjectIDFromHex(userID)
+	uid, err := primitive.ObjectIDFromHex(c.Locals("user_id").(string))
+	if err != nil {
+		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
+	}
 
-	collection := database.DB.Collection("reflections")
+	loc := requestLocation(c)
+	now := time.Now()
 
-	cursor, err := collection.Find(context.Background(), bson.M{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	cursor, err := database.DB.Collection("reflections").Find(ctx, bson.M{
 		"user_id": uid,
 		"created_at": bson.M{
-			"$gte": weekStart(time.Now()).AddDate(0, 0, -7*(insightsWindowWeeks-1)),
+			"$gte": weekStart(now, loc).AddDate(0, 0, -7*(insightsWindowWeeks-1)),
 		},
 	})
 	if err != nil {
@@ -272,24 +266,24 @@ func PersonalInsights(c *fiber.Ctx) error {
 	}
 
 	var reflections []models.Reflection
-	if err := cursor.All(context.Background(), &reflections); err != nil {
+	if err := cursor.All(ctx, &reflections); err != nil {
 		return c.Status(500).JSON(fiber.Map{"message": "Failed to load insights"})
 	}
 
-	return c.JSON(buildInsights(reflections, time.Now()))
+	return c.JSON(buildInsights(reflections, now, loc))
 }
 
 // insightsWindowWeeks is how far back the weekday pattern looks: this week plus the 7 before it.
 const insightsWindowWeeks = 8
 
-func buildInsights(reflections []models.Reflection, now time.Time) fiber.Map {
-	thisWeek := weekStart(now)
+func buildInsights(reflections []models.Reflection, now time.Time, loc *time.Location) fiber.Map {
+	thisWeek := weekStart(now, loc)
 	lastWeek := thisWeek.AddDate(0, 0, -7)
 
 	var dayMoods [7][]int
 	var thisWeekMoods, lastWeekMoods []int
 	for _, r := range reflections {
-		i := dayIndex(r.CreatedAt)
+		i := dayIndex(r.CreatedAt.In(loc))
 		dayMoods[i] = append(dayMoods[i], r.Mood)
 
 		switch {
