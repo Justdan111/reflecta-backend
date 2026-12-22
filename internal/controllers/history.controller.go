@@ -185,6 +185,10 @@ func DeleteAllReflections(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"message": "Failed to delete reflections"})
 	}
+	// An AI reflection is written from the entries, so it goes with them
+	if err := deleteAISummaries(ctx, uid); err != nil {
+		return c.Status(500).JSON(fiber.Map{"message": "Failed to delete reflections"})
+	}
 	return c.JSON(fiber.Map{"deleted": res.DeletedCount})
 }
 
@@ -256,6 +260,12 @@ func DeleteAccount(c *fiber.Ctx) error {
 	// Reflections first: if removing the account then fails, a retry still works and
 	// no journal entries are left behind without an owner.
 	if _, err := database.DB.Collection("reflections").DeleteMany(ctx, bson.M{"user_id": uid}); err != nil {
+		return c.Status(500).JSON(fiber.Map{"message": "Failed to delete account"})
+	}
+	if err := deleteAISummaries(ctx, uid); err != nil {
+		return c.Status(500).JSON(fiber.Map{"message": "Failed to delete account"})
+	}
+	if _, err := database.DB.Collection("ai_usage").DeleteMany(ctx, bson.M{"user_id": uid}); err != nil {
 		return c.Status(500).JSON(fiber.Map{"message": "Failed to delete account"})
 	}
 	if _, err := users.DeleteOne(ctx, bson.M{"_id": uid}); err != nil {

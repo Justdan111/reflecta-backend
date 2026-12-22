@@ -15,4 +15,6 @@ func UserRoutes(app *fiber.App) {
 		return c.JSON(fiber.Map{"user_id": userID})
 	})
 	api.Delete("/me", middleware.AuthMiddleware, controllers.DeleteAccount)
+	api.Get("/me/ai", middleware.AuthMiddleware, controllers.GetAISettings)
+	api.Put("/me/ai", middleware.AuthMiddleware, controllers.UpdateAISettings)
 }

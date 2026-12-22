@@ -65,5 +65,20 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
 		return fmt.Errorf("revoked_tokens.expires_at: %w", err)
 	}
 
+	// AI reflections are looked up by person and the week's entries
+	if _, err := db.Collection("ai_summaries").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "user_id", Value: 1}, {Key: "key", Value: 1}},
+	}); err != nil {
+		return fmt.Errorf("ai_summaries.user_id_key: %w", err)
+	}
+
+	// The daily AI limit only needs the last 24 hours of attempts
+	if _, err := db.Collection("ai_usage").Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.M{"at": 1},
+		Options: options.Index().SetExpireAfterSeconds(24 * 60 * 60),
+	}); err != nil {
+		return fmt.Errorf("ai_usage.at: %w", err)
+	}
+
 	return nil
 }

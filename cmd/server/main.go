@@ -8,7 +8,9 @@ import (
 	"syscall"
 	"time"
 
+	"reflecta/internal/ai"
 	"reflecta/internal/config"
+	"reflecta/internal/controllers"
 	"reflecta/internal/database"
 	"reflecta/internal/server"
 )
@@ -22,6 +24,14 @@ func main() {
 	}
 
 	database.ConnectMongo()
+
+	// AI weekly reflections are opt-in per person, and only offered when a key is configured
+	if key := config.GetEnv("ANTHROPIC_API_KEY"); key != "" {
+		controllers.SetSummarizer(ai.NewClaude(key, ""))
+		log.Println("AI weekly reflections: available (" + ai.Model + ")")
+	} else {
+		log.Println("AI weekly reflections: off (ANTHROPIC_API_KEY is not set)")
+	}
 
 	app := server.New()
 
