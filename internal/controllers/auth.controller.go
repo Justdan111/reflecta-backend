@@ -11,9 +11,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -65,7 +64,7 @@ func Register(c fiber.Ctx) error {
 	}
 
 	user := models.User{
-		ID:        primitive.NewObjectID(),
+		ID:        bson.NewObjectID(),
 		Name:      name,
 		Email:     email,
 		Password:  string(hash),
@@ -140,7 +139,7 @@ func Login(c fiber.Ctx) error {
 func GetProfile(c fiber.Ctx) error {
 	userID := c.Locals("user_id").(string)
 
-	objectID, err := primitive.ObjectIDFromHex(userID)
+	objectID, err := bson.ObjectIDFromHex(userID)
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"message": "Invalid user ID"})
 	}

@@ -10,10 +10,9 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"reflecta/internal/ai"
 	"reflecta/internal/database"
@@ -188,7 +187,7 @@ func weekKey(start time.Time, week []models.Reflection) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func deleteAISummaries(ctx context.Context, uid primitive.ObjectID) error {
+func deleteAISummaries(ctx context.Context, uid bson.ObjectID) error {
 	_, err := database.DB.Collection("ai_summaries").DeleteMany(ctx, bson.M{"user_id": uid})
 	return err
 }

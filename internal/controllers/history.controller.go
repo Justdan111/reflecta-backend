@@ -8,10 +8,9 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"golang.org/x/crypto/bcrypt"
 
 	"reflecta/internal/database"
@@ -27,9 +26,9 @@ const (
 var errSessionExpired = fiber.Map{"message": "Session expired. Please log in again."}
 
 // currentUserID reads the user set by the auth middleware.
-func currentUserID(c fiber.Ctx) (primitive.ObjectID, bool) {
+func currentUserID(c fiber.Ctx) (bson.ObjectID, bool) {
 	s, _ := c.Locals("user_id").(string)
-	uid, err := primitive.ObjectIDFromHex(s)
+	uid, err := bson.ObjectIDFromHex(s)
 	return uid, err == nil
 }
 
@@ -57,10 +56,10 @@ func reflectionJSON(r models.Reflection) fiber.Map {
 // ownReflectionFilter matches reflection id only if it belongs to uid. A malformed
 // id matches nothing, so callers answer 404 either way and never reveal whether
 // another user's reflection exists.
-func ownReflectionFilter(uid primitive.ObjectID, id string) bson.M {
-	oid, err := primitive.ObjectIDFromHex(id)
+func ownReflectionFilter(uid bson.ObjectID, id string) bson.M {
+	oid, err := bson.ObjectIDFromHex(id)
 	if err != nil {
-		oid = primitive.NilObjectID
+		oid = bson.NilObjectID
 	}
 	return bson.M{"_id": oid, "user_id": uid}
 }

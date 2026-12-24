@@ -10,8 +10,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"golang.org/x/crypto/bcrypt"
 
 	"reflecta/internal/database"
@@ -22,7 +21,7 @@ import (
 const testToken = "test-session-token"
 
 // asUser stands in for the auth middleware: it signs every request in as uid.
-func asUser(uid primitive.ObjectID) fiber.Handler {
+func asUser(uid bson.ObjectID) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		c.Locals("user_id", uid.Hex())
 		c.Locals("token", testToken)
@@ -30,7 +29,7 @@ func asUser(uid primitive.ObjectID) fiber.Handler {
 	}
 }
 
-func newHistoryApp(uid primitive.ObjectID) *fiber.App {
+func newHistoryApp(uid bson.ObjectID) *fiber.App {
 	app := fiber.New()
 	app.Use(asUser(uid))
 	app.Get("/reflections", ListReflections)
@@ -42,13 +41,13 @@ func newHistoryApp(uid primitive.ObjectID) *fiber.App {
 	return app
 }
 
-func insertUser(t *testing.T, name, email, password string) primitive.ObjectID {
+func insertUser(t *testing.T, name, email, password string) bson.ObjectID {
 	t.Helper()
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := models.User{ID: primitive.NewObjectID(), Name: name, Email: email, Password: string(hash), CreatedAt: time.Now().Unix()}
+	user := models.User{ID: bson.NewObjectID(), Name: name, Email: email, Password: string(hash), CreatedAt: time.Now().Unix()}
 	if _, err := database.DB.Collection("users").InsertOne(context.Background(), user); err != nil {
 		t.Fatal(err)
 	}
@@ -57,12 +56,12 @@ func insertUser(t *testing.T, name, email, password string) primitive.ObjectID {
 
 // insertReflections adds n reflections for uid, one per hour going back from base,
 // and returns their IDs newest first.
-func insertReflections(t *testing.T, uid primitive.ObjectID, n int, base time.Time) []primitive.ObjectID {
+func insertReflections(t *testing.T, uid bson.ObjectID, n int, base time.Time) []bson.ObjectID {
 	t.Helper()
-	ids := make([]primitive.ObjectID, n)
+	ids := make([]bson.ObjectID, n)
 	for i := 0; i < n; i++ {
 		at := base.Add(-time.Duration(i) * time.Hour)
-		r := models.Reflection{ID: primitive.NewObjectID(), UserID: uid, Mood: 1 + i%5, Note: "note", Date: at, CreatedAt: at}
+		r := models.Reflection{ID: bson.NewObjectID(), UserID: uid, Mood: 1 + i%5, Note: "note", Date: at, CreatedAt: at}
 		if _, err := database.DB.Collection("reflections").InsertOne(context.Background(), r); err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +86,7 @@ func send(t *testing.T, app *fiber.App, method, path, body string) (int, map[str
 
 type httptestResponse struct{ header string }
 
-func countReflections(t *testing.T, uid primitive.ObjectID) int64 {
+func countReflections(t *testing.T, uid bson.ObjectID) int64 {
 	t.Helper()
 	n, err := database.DB.Collection("reflections").CountDocuments(context.Background(), bson.M{"user_id": uid})
 	if err != nil {
