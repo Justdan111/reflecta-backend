@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"golang.org/x/crypto/bcrypt"
@@ -23,7 +23,7 @@ const testToken = "test-session-token"
 
 // asUser stands in for the auth middleware: it signs every request in as uid.
 func asUser(uid primitive.ObjectID) fiber.Handler {
-	return func(c *fiber.Ctx) error {
+	return func(c fiber.Ctx) error {
 		c.Locals("user_id", uid.Hex())
 		c.Locals("token", testToken)
 		return c.Next()

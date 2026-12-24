@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -15,7 +15,7 @@ func statusFor(t *testing.T, token string) int {
 	t.Helper()
 	t.Setenv("JWT_SECRET", testSecret)
 	app := fiber.New()
-	app.Get("/", AuthMiddleware, func(c *fiber.Ctx) error { return c.SendString("ok") })
+	app.Get("/", AuthMiddleware, func(c fiber.Ctx) error { return c.SendString("ok") })
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := app.Test(req)

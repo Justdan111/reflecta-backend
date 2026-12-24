@@ -6,7 +6,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -16,7 +16,7 @@ import (
 	"reflecta/internal/utils"
 )
 
-func CreateReflection(c *fiber.Ctx) error {
+func CreateReflection(c fiber.Ctx) error {
 	userID := c.Locals("user_id").(string)
 	uid, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
@@ -28,7 +28,7 @@ func CreateReflection(c *fiber.Ctx) error {
 		Note string `json:"note"`
 	}
 
-	if err := c.BodyParser(&body); err != nil {
+	if err := c.Bind().Body(&body); err != nil {
 		return c.Status(400).JSON(fiber.Map{"message": "Invalid input"})
 	}
 
@@ -70,7 +70,7 @@ func CreateReflection(c *fiber.Ctx) error {
 	})
 }
 
-func WeeklySummary(c *fiber.Ctx) error {
+func WeeklySummary(c fiber.Ctx) error {
 	uid, err := primitive.ObjectIDFromHex(c.Locals("user_id").(string))
 	if err != nil {
 		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
@@ -243,7 +243,7 @@ func generateWeeklyInsight(reflections []models.Reflection, avgMood string) stri
 	return "This week had its challenges. Remember that acknowledging difficult emotions is the first step to understanding them. Consider what small changes might support your wellbeing."
 }
 
-func PersonalInsights(c *fiber.Ctx) error {
+func PersonalInsights(c fiber.Ctx) error {
 	uid, err := primitive.ObjectIDFromHex(c.Locals("user_id").(string))
 	if err != nil {
 		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})

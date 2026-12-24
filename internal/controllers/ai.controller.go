@@ -9,7 +9,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -33,7 +33,7 @@ func SetSummarizer(s ai.Summarizer) { weeklyAI = s }
 var errAIUnavailable = fiber.Map{"message": "AI reflections aren't available right now."}
 
 // GetAISettings reports whether the person has opted in, and whether the server offers AI at all.
-func GetAISettings(c *fiber.Ctx) error {
+func GetAISettings(c fiber.Ctx) error {
 	uid, ok := currentUserID(c)
 	if !ok {
 		return c.Status(401).JSON(errSessionExpired)
@@ -49,7 +49,7 @@ func GetAISettings(c *fiber.Ctx) error {
 }
 
 // UpdateAISettings opts in or out. Opting out deletes every saved reflection.
-func UpdateAISettings(c *fiber.Ctx) error {
+func UpdateAISettings(c fiber.Ctx) error {
 	uid, ok := currentUserID(c)
 	if !ok {
 		return c.Status(401).JSON(errSessionExpired)
@@ -57,7 +57,7 @@ func UpdateAISettings(c *fiber.Ctx) error {
 	var body struct {
 		Enabled *bool `json:"enabled"`
 	}
-	if err := c.BodyParser(&body); err != nil || body.Enabled == nil {
+	if err := c.Bind().Body(&body); err != nil || body.Enabled == nil {
 		return c.Status(400).JSON(fiber.Map{"message": "enabled must be true or false"})
 	}
 	if *body.Enabled && weeklyAI == nil {
@@ -88,7 +88,7 @@ func UpdateAISettings(c *fiber.Ctx) error {
 
 // WeeklyReflection returns an AI-written reflection on this week's entries, for people who opted in.
 // It is saved and reused until the week's entries change.
-func WeeklyReflection(c *fiber.Ctx) error {
+func WeeklyReflection(c fiber.Ctx) error {
 	uid, ok := currentUserID(c)
 	if !ok {
 		return c.Status(401).JSON(errSessionExpired)

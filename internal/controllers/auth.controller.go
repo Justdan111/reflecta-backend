@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -26,9 +26,9 @@ type authRequest struct {
 	Password string `json:"password"`
 }
 
-func Register(c *fiber.Ctx) error {
+func Register(c fiber.Ctx) error {
 	var body authRequest
-	if err := c.BodyParser(&body); err != nil {
+	if err := c.Bind().Body(&body); err != nil {
 		return c.Status(400).JSON(fiber.Map{"message": "Invalid input"})
 	}
 
@@ -95,9 +95,9 @@ func Register(c *fiber.Ctx) error {
 	})
 }
 
-func Login(c *fiber.Ctx) error {
+func Login(c fiber.Ctx) error {
 	var body authRequest
-	if err := c.BodyParser(&body); err != nil {
+	if err := c.Bind().Body(&body); err != nil {
 		return c.Status(400).JSON(fiber.Map{"message": "Invalid input"})
 	}
 
@@ -137,7 +137,7 @@ func Login(c *fiber.Ctx) error {
 	})
 }
 
-func GetProfile(c *fiber.Ctx) error {
+func GetProfile(c fiber.Ctx) error {
 	userID := c.Locals("user_id").(string)
 
 	objectID, err := primitive.ObjectIDFromHex(userID)
@@ -161,7 +161,7 @@ func GetProfile(c *fiber.Ctx) error {
 	})
 }
 
-func Logout(c *fiber.Ctx) error {
+func Logout(c fiber.Ctx) error {
 	tokenString, _ := c.Locals("token").(string)
 	claims, _ := c.Locals("claims").(jwt.MapClaims)
 
