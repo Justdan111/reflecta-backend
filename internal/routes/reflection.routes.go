@@ -14,6 +14,7 @@ func ReflectionRoutes(app *fiber.App) {
 	api.Get("/", controllers.ListReflections)
 	api.Delete("/", controllers.DeleteAllReflections)
 	api.Get("/weekly", controllers.WeeklySummary)
+	api.Get("/weekly/reflection", controllers.WeeklyReflection)
 	api.Get("/insights", controllers.PersonalInsights)
 	api.Get("/export", controllers.ExportReflections)
 	api.Put("/:id", controllers.UpdateReflection)

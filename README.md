@@ -20,6 +20,7 @@ Built with **Go**, **Fiber**, and **MongoDB**.
 - **User accounts** — register and log in with email/password; passwords are bcrypt-hashed and a JWT is returned on success.
 - **Reflections** — authenticated users create journal entries with a mood score (1–5) and a note (max 500 characters).
 - **Weekly summary** — per-day average mood for the current week (Mon–Sun), average mood label, most frequent emotion, post count, daily journaling streak, and a generated insight message.
+- **AI weekly reflection (opt-in)** — a few warm sentences on the week's entries, written by Claude. Off for everyone until they turn it on, and offered only when `ANTHROPIC_API_KEY` is set.
 - **Personal insights** — mood distribution by day of week (as 0–100 chart values with colors), a "mood uplift" insight card, and a reflective prompt question.
 - **Rate limiting** — global limit of 100 requests per minute per client.
 - **Request logging** — Fiber's logger middleware on all routes.
@@ -60,6 +61,7 @@ JWT_SECRET=            # at least 32 characters: openssl rand -hex 32
 MONGO_URI=mongodb://localhost:27017
 MONGO_ROOT_USERNAME=reflecta
 MONGO_ROOT_PASSWORD=   # letters and numbers only: openssl rand -hex 24
+ANTHROPIC_API_KEY=     # optional: turns on AI weekly reflections
 ```
 
 The server refuses to start if `JWT_SECRET` is missing or shorter than 32 characters.
@@ -107,6 +109,8 @@ Base URL: `http://localhost:4000/api`
 | POST | `/api/auth/logout` | Yes | Revoke the current token |
 | GET | `/api/user/me` | Yes | Get the current user's ID from the token |
 | DELETE | `/api/user/me` | Yes | Delete the account and all its reflections (body: `{"password"}`) |
+| GET | `/api/user/me/ai` | Yes | `{enabled, available}`: whether the user opted in to AI, and whether the server offers it |
+| PUT | `/api/user/me/ai` | Yes | Opt in or out (body: `{"enabled": true\|false}`); opting out deletes saved AI reflections |
 | POST | `/api/reflections` | Yes | Create a reflection entry |
 | GET | `/api/reflections` | Yes | List reflections, newest first (`?limit=` 1–100, `?cursor=`) |
 | PUT | `/api/reflections/:id` | Yes | Edit a reflection's mood and note |
@@ -114,6 +118,7 @@ Base URL: `http://localhost:4000/api`
 | DELETE | `/api/reflections` | Yes | Delete all of the user's reflections |
 | GET | `/api/reflections/export` | Yes | Download everything stored for the user as JSON |
 | GET | `/api/reflections/weekly` | Yes | Weekly mood summary |
+| GET | `/api/reflections/weekly/reflection` | Yes | AI reflection on this week's entries (opted-in users only) |
 | GET | `/api/reflections/insights` | Yes | Mood distribution and insights |
 
 Protected endpoints require the header:
@@ -182,6 +187,20 @@ Pass `nextCursor` back as `?cursor=` for the next page. It is empty on the last 
   "insight": "You had a great week! ..."
 }
 ```
+
+### AI weekly reflection
+
+Opt-in, per person. `GET /api/reflections/weekly/reflection` sends this week's entries (day, mood and note; never the name, email or any ID) to Claude (`claude-opus-5-5`) and returns:
+
+```json
+{ "summary": "You seemed lightest on the days you got outside…", "generatedAt": "2026-12-22T09:30:00Z", "entryCount": 4 }
+```
+
+- `summary` is `null` when there are no entries this week; nothing is sent then.
+- The reflection is saved and reused until that week's entries are added to, edited or deleted, so opening the Weekly screen again costs nothing.
+- At most 6 new reflections per person in 24 hours (429 after that). The limit counts attempts in `ai_usage`, which holds only a timestamp and expires after a day.
+- 403 until the user opts in, 503 when `ANTHROPIC_API_KEY` isn't set, 502 if the API call fails, 422 if the model declines (the request opts into server-side refusal fallbacks first).
+- Opting out, Clear All Reflections and Delete Account all delete saved reflections.
 
 ### Insights
 
