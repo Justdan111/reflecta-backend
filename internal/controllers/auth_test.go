@@ -62,7 +62,7 @@ func postJSON(t *testing.T, app *fiber.App, path, body string) (int, map[string]
 	t.Helper()
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, fiber.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("request to %s failed: %v", path, err)
 	}

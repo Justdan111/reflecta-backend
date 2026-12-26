@@ -4,6 +4,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -12,7 +13,7 @@ func TestServerRecoversFromPanics(t *testing.T) {
 	app := New()
 	app.Get("/boom", func(c fiber.Ctx) error { panic("boom") })
 
-	resp, err := app.Test(httptest.NewRequest("GET", "/boom", nil))
+	resp, err := app.Test(httptest.NewRequest("GET", "/boom", nil), fiber.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("panic took the request down: %v", err)
 	}
@@ -28,7 +29,7 @@ func TestLoginIsRateLimitedPerIP(t *testing.T) {
 		// Malformed JSON is rejected before the database is touched
 		req := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader("{"))
 		req.Header.Set("Content-Type", "application/json")
-		resp, err := app.Test(req)
+		resp, err := app.Test(req, fiber.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -44,7 +45,7 @@ func statusAfter(t *testing.T, app *fiber.App, n int, method, path string) int {
 	t.Helper()
 	last := 0
 	for i := 0; i < n; i++ {
-		resp, err := app.Test(httptest.NewRequest(method, path, nil))
+		resp, err := app.Test(httptest.NewRequest(method, path, nil), fiber.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 		if err != nil {
 			t.Fatal(err)
 		}

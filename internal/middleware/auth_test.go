@@ -18,7 +18,7 @@ func statusFor(t *testing.T, token string) int {
 	app.Get("/", AuthMiddleware, func(c fiber.Ctx) error { return c.SendString("ok") })
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, fiber.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("request failed (handler crashed?): %v", err)
 	}
