@@ -34,6 +34,10 @@ func setupTestDB(t *testing.T) {
 		err = client.Ping(ctx, nil)
 	}
 	if err != nil {
+		// CI sets REQUIRE_MONGO so a missing database fails the run instead of skipping it.
+		if os.Getenv("REQUIRE_MONGO") != "" {
+			t.Fatalf("MongoDB not reachable at %s: %v", uri, err)
+		}
 		t.Skipf("MongoDB not reachable at %s: %v", uri, err)
 	}
 
