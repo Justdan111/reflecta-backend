@@ -7,10 +7,17 @@ import (
 	"testing"
 	"time"
 
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
+
+// indexSpec is the part of an index listing the tests check. (mongo-driver v2 decodes
+// nested documents as bson.D unless the target says otherwise, so a typed struct is clearest.)
+type indexSpec struct {
+	Key                bson.M `bson:"key"`
+	ExpireAfterSeconds int32  `bson:"expireAfterSeconds"`
+}
 
 func testDB(t *testing.T) *mongo.Database {
 	t.Helper()
@@ -20,7 +27,7 @@ func testDB(t *testing.T) *mongo.Database {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	client, err := mongo.Connect(options.Client().ApplyURI(uri))
 	if err == nil {
 		err = client.Ping(ctx, nil)
 	}
@@ -65,12 +72,12 @@ func TestEnsureIndexesIndexesReflectionsByUserAndDate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var indexes []bson.M
+	var indexes []indexSpec
 	if err := cursor.All(ctx, &indexes); err != nil {
 		t.Fatal(err)
 	}
 	for _, idx := range indexes {
-		if keys, ok := idx["key"].(bson.M); ok && keys["user_id"] != nil && keys["created_at"] != nil {
+		if idx.Key["user_id"] != nil && idx.Key["created_at"] != nil {
 			return
 		}
 	}
@@ -89,15 +96,13 @@ func TestEnsureIndexesExpiresAIUsageAfterADay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var indexes []bson.M
+	var indexes []indexSpec
 	if err := cursor.All(ctx, &indexes); err != nil {
 		t.Fatal(err)
 	}
 	for _, idx := range indexes {
-		if keys, ok := idx["key"].(bson.M); ok && keys["at"] != nil {
-			if ttl, _ := idx["expireAfterSeconds"].(int32); ttl == 24*60*60 {
-				return
-			}
+		if idx.Key["at"] != nil && idx.ExpireAfterSeconds == 24*60*60 {
+			return
 		}
 	}
 	t.Fatalf("no 24-hour TTL index on ai_usage.at; got %v", indexes)

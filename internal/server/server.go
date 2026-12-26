@@ -5,10 +5,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/limiter"
-	"github.com/gofiber/fiber/v2/middleware/logger"
-	"github.com/gofiber/fiber/v2/middleware/recover"
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/limiter"
+	"github.com/gofiber/fiber/v3/middleware/logger"
+	"github.com/gofiber/fiber/v3/middleware/recover"
 
 	"reflecta/internal/database"
 	"reflecta/internal/routes"
@@ -32,12 +32,12 @@ func New() *fiber.App {
 
 	// Slow down password guessing on every endpoint that checks a password.
 	// skip, when given, exempts requests that don't check one.
-	authLimiter := func(skip func(*fiber.Ctx) bool) fiber.Handler {
+	authLimiter := func(skip func(fiber.Ctx) bool) fiber.Handler {
 		return limiter.New(limiter.Config{
 			Max:        authRateLimit,
 			Expiration: time.Minute,
 			Next:       skip,
-			LimitReached: func(c *fiber.Ctx) error {
+			LimitReached: func(c fiber.Ctx) error {
 				return c.Status(429).JSON(fiber.Map{"message": "Too many attempts. Please wait a minute and try again."})
 			},
 		})
@@ -45,7 +45,7 @@ func New() *fiber.App {
 	app.Use("/api/auth/login", authLimiter(nil))
 	app.Use("/api/auth/register", authLimiter(nil))
 	// Account deletion re-checks the password; reading the profile does not.
-	app.Use("/api/user/me", authLimiter(func(c *fiber.Ctx) bool { return c.Method() != fiber.MethodDelete }))
+	app.Use("/api/user/me", authLimiter(func(c fiber.Ctx) bool { return c.Method() != fiber.MethodDelete }))
 
 	app.Get("/health", health)
 
@@ -57,7 +57,7 @@ func New() *fiber.App {
 }
 
 // health reports whether the API can reach MongoDB.
-func health(c *fiber.Ctx) error {
+func health(c fiber.Ctx) error {
 	if database.DB == nil {
 		return c.Status(503).JSON(fiber.Map{"status": "unavailable"})
 	}

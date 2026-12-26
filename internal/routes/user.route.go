@@ -1,7 +1,7 @@
 package routes
 
 import (
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 
 	"reflecta/internal/controllers"
 	"reflecta/internal/middleware"
@@ -10,7 +10,7 @@ import (
 func UserRoutes(app *fiber.App) {
 	api := app.Group("/api/user")
 
-	api.Get("/me", middleware.AuthMiddleware, func(c *fiber.Ctx) error {
+	api.Get("/me", middleware.AuthMiddleware, func(c fiber.Ctx) error {
 		userID := c.Locals("user_id")
 		return c.JSON(fiber.Map{"user_id": userID})
 	})

@@ -6,12 +6,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"golang.org/x/crypto/bcrypt"
 
 	"reflecta/internal/database"
@@ -27,9 +26,9 @@ const (
 var errSessionExpired = fiber.Map{"message": "Session expired. Please log in again."}
 
 // currentUserID reads the user set by the auth middleware.
-func currentUserID(c *fiber.Ctx) (primitive.ObjectID, bool) {
+func currentUserID(c fiber.Ctx) (bson.ObjectID, bool) {
 	s, _ := c.Locals("user_id").(string)
-	uid, err := primitive.ObjectIDFromHex(s)
+	uid, err := bson.ObjectIDFromHex(s)
 	return uid, err == nil
 }
 
@@ -57,17 +56,17 @@ func reflectionJSON(r models.Reflection) fiber.Map {
 // ownReflectionFilter matches reflection id only if it belongs to uid. A malformed
 // id matches nothing, so callers answer 404 either way and never reveal whether
 // another user's reflection exists.
-func ownReflectionFilter(uid primitive.ObjectID, id string) bson.M {
-	oid, err := primitive.ObjectIDFromHex(id)
+func ownReflectionFilter(uid bson.ObjectID, id string) bson.M {
+	oid, err := bson.ObjectIDFromHex(id)
 	if err != nil {
-		oid = primitive.NilObjectID
+		oid = bson.NilObjectID
 	}
 	return bson.M{"_id": oid, "user_id": uid}
 }
 
 // ListReflections returns the user's reflections newest first, a page at a time.
 // Pass the previous page's nextCursor as ?cursor= to get the next page.
-func ListReflections(c *fiber.Ctx) error {
+func ListReflections(c fiber.Ctx) error {
 	uid, ok := currentUserID(c)
 	if !ok {
 		return c.Status(401).JSON(errSessionExpired)
@@ -116,7 +115,7 @@ func ListReflections(c *fiber.Ctx) error {
 }
 
 // UpdateReflection changes the mood and note of one of the user's reflections.
-func UpdateReflection(c *fiber.Ctx) error {
+func UpdateReflection(c fiber.Ctx) error {
 	uid, ok := currentUserID(c)
 	if !ok {
 		return c.Status(401).JSON(errSessionExpired)
@@ -125,7 +124,7 @@ func UpdateReflection(c *fiber.Ctx) error {
 		Mood int    `json:"mood"`
 		Note string `json:"note"`
 	}
-	if err := c.BodyParser(&body); err != nil {
+	if err := c.Bind().Body(&body); err != nil {
 		return c.Status(400).JSON(fiber.Map{"message": "Invalid input"})
 	}
 	if err := utils.ValidateMood(body.Mood); err != nil {
@@ -154,7 +153,7 @@ func UpdateReflection(c *fiber.Ctx) error {
 }
 
 // DeleteReflection removes one of the user's reflections.
-func DeleteReflection(c *fiber.Ctx) error {
+func DeleteReflection(c fiber.Ctx) error {
 	uid, ok := currentUserID(c)
 	if !ok {
 		return c.Status(401).JSON(errSessionExpired)
@@ -173,7 +172,7 @@ func DeleteReflection(c *fiber.Ctx) error {
 }
 
 // DeleteAllReflections removes every reflection the user has, keeping the account.
-func DeleteAllReflections(c *fiber.Ctx) error {
+func DeleteAllReflections(c fiber.Ctx) error {
 	uid, ok := currentUserID(c)
 	if !ok {
 		return c.Status(401).JSON(errSessionExpired)
@@ -193,7 +192,7 @@ func DeleteAllReflections(c *fiber.Ctx) error {
 }
 
 // ExportReflections returns everything stored for the user as a JSON download.
-func ExportReflections(c *fiber.Ctx) error {
+func ExportReflections(c fiber.Ctx) error {
 	uid, ok := currentUserID(c)
 	if !ok {
 		return c.Status(401).JSON(errSessionExpired)
@@ -235,7 +234,7 @@ func ExportReflections(c *fiber.Ctx) error {
 
 // DeleteAccount permanently removes the user and all their reflections, after
 // checking their password, and revokes the session that made the request.
-func DeleteAccount(c *fiber.Ctx) error {
+func DeleteAccount(c fiber.Ctx) error {
 	uid, ok := currentUserID(c)
 	if !ok {
 		return c.Status(401).JSON(errSessionExpired)
@@ -243,7 +242,7 @@ func DeleteAccount(c *fiber.Ctx) error {
 	var body struct {
 		Password string `json:"password"`
 	}
-	_ = c.BodyParser(&body)
+	_ = c.Bind().Body(&body)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

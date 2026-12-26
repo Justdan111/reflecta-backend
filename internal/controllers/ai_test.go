@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
+	"github.com/gofiber/fiber/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"reflecta/internal/ai"
 	"reflecta/internal/database"
@@ -37,7 +36,7 @@ func (f *fakeSummarizer) WeeklyReflection(_ context.Context, entries []ai.Entry,
 	return fmt.Sprintf("reflection #%d on %d entries", f.calls, len(entries)), nil
 }
 
-func newAIApp(t *testing.T, uid primitive.ObjectID, s ai.Summarizer) *fiber.App {
+func newAIApp(t *testing.T, uid bson.ObjectID, s ai.Summarizer) *fiber.App {
 	t.Helper()
 	previous := weeklyAI
 	SetSummarizer(s)
@@ -55,13 +54,13 @@ func newAIApp(t *testing.T, uid primitive.ObjectID, s ai.Summarizer) *fiber.App 
 }
 
 // insertThisWeek adds entries inside the current week (UTC), which is what the endpoint reads.
-func insertThisWeek(t *testing.T, uid primitive.ObjectID, notes ...string) []primitive.ObjectID {
+func insertThisWeek(t *testing.T, uid bson.ObjectID, notes ...string) []bson.ObjectID {
 	t.Helper()
 	start := weekStart(time.Now(), time.UTC)
-	ids := make([]primitive.ObjectID, len(notes))
+	ids := make([]bson.ObjectID, len(notes))
 	for i, note := range notes {
 		at := start.Add(time.Duration(i+1) * time.Hour)
-		r := models.Reflection{ID: primitive.NewObjectID(), UserID: uid, Mood: 3, Note: note, Date: at, CreatedAt: at}
+		r := models.Reflection{ID: bson.NewObjectID(), UserID: uid, Mood: 3, Note: note, Date: at, CreatedAt: at}
 		if _, err := database.DB.Collection("reflections").InsertOne(context.Background(), r); err != nil {
 			t.Fatal(err)
 		}
@@ -70,7 +69,7 @@ func insertThisWeek(t *testing.T, uid primitive.ObjectID, notes ...string) []pri
 	return ids
 }
 
-func countSummaries(t *testing.T, uid primitive.ObjectID) int64 {
+func countSummaries(t *testing.T, uid bson.ObjectID) int64 {
 	t.Helper()
 	n, err := database.DB.Collection("ai_summaries").CountDocuments(context.Background(), bson.M{"user_id": uid})
 	if err != nil {
@@ -112,7 +111,7 @@ func TestOptedInUserGetsAReflectionOnOnlyTheirOwnEntries(t *testing.T) {
 	insertThisWeek(t, uid, "walked by the lagoon", "called my sister")
 	insertThisWeek(t, other, "someone else's secret")
 	// Last week's entry is not part of this week's reflection
-	old := models.Reflection{ID: primitive.NewObjectID(), UserID: uid, Mood: 1, Note: "last week", CreatedAt: weekStart(time.Now(), time.UTC).Add(-time.Hour)}
+	old := models.Reflection{ID: bson.NewObjectID(), UserID: uid, Mood: 1, Note: "last week", CreatedAt: weekStart(time.Now(), time.UTC).Add(-time.Hour)}
 	_, _ = database.DB.Collection("reflections").InsertOne(context.Background(), old)
 
 	fake := &fakeSummarizer{}

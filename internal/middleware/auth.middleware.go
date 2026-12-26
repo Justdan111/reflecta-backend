@@ -9,16 +9,16 @@ import (
 	"reflecta/internal/database"
 	"reflecta/internal/utils"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
-	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func sessionExpired(c *fiber.Ctx) error {
+func sessionExpired(c fiber.Ctx) error {
 	return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
 }
 
-func AuthMiddleware(c *fiber.Ctx) error {
+func AuthMiddleware(c fiber.Ctx) error {
 	authHeader := c.Get("Authorization")
 	if !strings.HasPrefix(authHeader, "Bearer ") {
 		return c.Status(401).JSON(fiber.Map{"message": "Missing token"})

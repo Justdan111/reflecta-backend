@@ -5,7 +5,7 @@ import (
 	// Embed the timezone database: the production image has no system copy
 	_ "time/tzdata"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 // locationFrom loads an IANA timezone name such as "Africa/Lagos", falling back to UTC.
@@ -21,7 +21,7 @@ func locationFrom(name string) *time.Location {
 }
 
 // requestLocation reads the user's timezone from the X-Timezone header (or ?tz=).
-func requestLocation(c *fiber.Ctx) *time.Location {
+func requestLocation(c fiber.Ctx) *time.Location {
 	name := c.Get("X-Timezone")
 	if name == "" {
 		name = c.Query("tz")

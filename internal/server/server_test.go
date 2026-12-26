@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 func TestServerRecoversFromPanics(t *testing.T) {
 	app := New()
-	app.Get("/boom", func(c *fiber.Ctx) error { panic("boom") })
+	app.Get("/boom", func(c fiber.Ctx) error { panic("boom") })
 
 	resp, err := app.Test(httptest.NewRequest("GET", "/boom", nil))
 	if err != nil {

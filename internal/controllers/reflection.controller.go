@@ -6,19 +6,18 @@ import (
 	"math"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"github.com/gofiber/fiber/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"reflecta/internal/database"
 	"reflecta/internal/models"
 	"reflecta/internal/utils"
 )
 
-func CreateReflection(c *fiber.Ctx) error {
+func CreateReflection(c fiber.Ctx) error {
 	userID := c.Locals("user_id").(string)
-	uid, err := primitive.ObjectIDFromHex(userID)
+	uid, err := bson.ObjectIDFromHex(userID)
 	if err != nil {
 		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
 	}
@@ -28,7 +27,7 @@ func CreateReflection(c *fiber.Ctx) error {
 		Note string `json:"note"`
 	}
 
-	if err := c.BodyParser(&body); err != nil {
+	if err := c.Bind().Body(&body); err != nil {
 		return c.Status(400).JSON(fiber.Map{"message": "Invalid input"})
 	}
 
@@ -46,7 +45,7 @@ func CreateReflection(c *fiber.Ctx) error {
 	collection := database.DB.Collection("reflections")
 
 	reflection := models.Reflection{
-		ID:        primitive.NewObjectID(),
+		ID:        bson.NewObjectID(),
 		UserID:    uid,
 		Mood:      body.Mood,
 		Note:      body.Note,
@@ -70,8 +69,8 @@ func CreateReflection(c *fiber.Ctx) error {
 	})
 }
 
-func WeeklySummary(c *fiber.Ctx) error {
-	uid, err := primitive.ObjectIDFromHex(c.Locals("user_id").(string))
+func WeeklySummary(c fiber.Ctx) error {
+	uid, err := bson.ObjectIDFromHex(c.Locals("user_id").(string))
 	if err != nil {
 		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
 	}
@@ -203,7 +202,7 @@ func topEmotion(reflections []models.Reflection) string {
 }
 
 // calculateStreak loads entry dates from the last year and counts the current streak in loc.
-func calculateStreak(ctx context.Context, userID primitive.ObjectID, now time.Time, loc *time.Location) (int, error) {
+func calculateStreak(ctx context.Context, userID bson.ObjectID, now time.Time, loc *time.Location) (int, error) {
 	opts := options.Find().
 		SetSort(bson.D{{Key: "created_at", Value: -1}}).
 		SetProjection(bson.M{"created_at": 1})
@@ -243,8 +242,8 @@ func generateWeeklyInsight(reflections []models.Reflection, avgMood string) stri
 	return "This week had its challenges. Remember that acknowledging difficult emotions is the first step to understanding them. Consider what small changes might support your wellbeing."
 }
 
-func PersonalInsights(c *fiber.Ctx) error {
-	uid, err := primitive.ObjectIDFromHex(c.Locals("user_id").(string))
+func PersonalInsights(c fiber.Ctx) error {
+	uid, err := bson.ObjectIDFromHex(c.Locals("user_id").(string))
 	if err != nil {
 		return c.Status(401).JSON(fiber.Map{"message": "Session expired. Please log in again."})
 	}
