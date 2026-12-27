@@ -74,7 +74,7 @@ func send(t *testing.T, app *fiber.App, method, path, body string) (int, map[str
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, fiber.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("%s %s failed: %v", method, path, err)
 	}
